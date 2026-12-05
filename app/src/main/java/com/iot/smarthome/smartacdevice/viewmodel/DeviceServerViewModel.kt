@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.iot.smarthome.smartacdevice.model.AcCommand
 import com.iot.smarthome.smartacdevice.model.AcStatus
+import com.iot.smarthome.smartacdevice.network.BluetoothServer
 import com.iot.smarthome.smartacdevice.network.TcpServer
 import com.iot.smarthome.smartacdevice.network.UdpServer
 import kotlinx.coroutines.Dispatchers
@@ -21,8 +22,10 @@ import java.net.NetworkInterface
 data class DeviceUiState(
     val localIp: String = "127.0.0.1",
     val isServerRunning: Boolean = false,
-    val isConnected: Boolean = false,
+    val isConnected: Boolean = false, // Wi-Fi TCP Connected
     val connectedIp: String? = null,
+    val isBluetoothConnected: Boolean = false, // Bluetooth Connected
+    val bluetoothConnectedName: String? = null,
     val acStatus: AcStatus = AcStatus(),
     val logs: List<String> = emptyList()
 )
@@ -33,6 +36,7 @@ class DeviceServerViewModel(application: Application) : AndroidViewModel(applica
 
     private var udpServer: UdpServer? = null
     private var tcpServer: TcpServer? = null
+    private var bluetoothServer: BluetoothServer? = null
     private var simulationJob: Job? = null
 
     init {
@@ -45,7 +49,7 @@ class DeviceServerViewModel(application: Application) : AndroidViewModel(applica
     fun startServer() {
         if (_uiState.value.isServerRunning) return
 
-        addLog("正在启动设备端服务...")
+        addLog("正在启动设备端服务 (Wi-Fi & 蓝牙双通道)...")
 
         udpServer = UdpServer(onLog = { log -> addLog(log) }).apply {
             start()
@@ -67,17 +71,42 @@ class DeviceServerViewModel(application: Application) : AndroidViewModel(applica
             start()
         }
 
+        bluetoothServer = BluetoothServer(
+            onLog = { log -> addLog(log) },
+            onConnectionChanged = { connected, name ->
+                _uiState.update { it.copy(isBluetoothConnected = connected, bluetoothConnectedName = name) }
+                if (connected) {
+                    bluetoothServer?.sendStatus(_uiState.value.acStatus)
+                }
+            },
+            onCommandReceived = { command ->
+                handleCommand(command)
+            }
+        ).apply {
+            start()
+        }
+
         _uiState.update { it.copy(isServerRunning = true) }
-        addLog("设备端服务启动成功 (UDP:8889, TCP:8888)")
+        addLog("双通道服务启动成功 (Wi-Fi UDP:8889/TCP:8888 & 蓝牙RFCOMM)")
     }
 
     fun stopServer() {
         udpServer?.stop()
         tcpServer?.stop()
+        bluetoothServer?.stop()
         udpServer = null
         tcpServer = null
-        _uiState.update { it.copy(isServerRunning = false, isConnected = false, connectedIp = null) }
-        addLog("设备端服务已停止")
+        bluetoothServer = null
+        _uiState.update {
+            it.copy(
+                isServerRunning = false,
+                isConnected = false,
+                connectedIp = null,
+                isBluetoothConnected = false,
+                bluetoothConnectedName = null
+            )
+        }
+        addLog("双通道设备服务已停止")
     }
 
     private fun handleCommand(command: AcCommand) {
@@ -91,7 +120,9 @@ class DeviceServerViewModel(application: Application) : AndroidViewModel(applica
         _uiState.update { it.copy(acStatus = newStatus) }
         addLog("空调状态已更新: Power=${newStatus.power}, Mode=${newStatus.mode}, Temp=${newStatus.targetTemperature}℃, Fan=${newStatus.fanSpeed}")
 
+        // 同步给所有已连接的通道 (Wi-Fi & 蓝牙)
         tcpServer?.sendStatus(newStatus)
+        bluetoothServer?.sendStatus(newStatus)
     }
 
     private fun startEnvironmentSimulation() {
@@ -124,6 +155,9 @@ class DeviceServerViewModel(application: Application) : AndroidViewModel(applica
                     _uiState.update { it.copy(acStatus = updated) }
                     if (state.isConnected) {
                         tcpServer?.sendStatus(updated)
+                    }
+                    if (state.isBluetoothConnected) {
+                        bluetoothServer?.sendStatus(updated)
                     }
                 }
             }

@@ -1,27 +1,26 @@
-# 智能空调设备端（手机B）实现方案
+# 智能空调设备端（手机B）实现方案与蓝牙双通道支持
 
-本方案针对双手机物联网入门方案中的 **手机B（模拟空调设备端）** 进行了完整实现，与控制端（手机A）完全对齐协议与交互逻辑。
+本方案针对双手机物联网入门方案中的 **手机B（模拟空调设备端）** 进行了全面升级，支持 **Wi-Fi 与 蓝牙（Bluetooth RFCOMM）双通道同时等待连接**。
 
-## 1. 架构与通信协议设计
+## 1. 架构与双通道通信协议设计
 
-手机B作为服务端运行在局域网内，主要包含两个核心网络服务：
-- **UDP 设备发现服务 (端口 8889)**：
-  - 监听控制端发送的广播消息 `"SMART_HOME_DISCOVER_AC"`。
-  - 收到后自动回传 `"SMART_HOME_DEVICE_HERE:AC_DEVICE"`，使控制端能够自动扫描并发现手机B的 IP 地址。
-- **TCP 指令控制服务 (端口 8888)**：
-  - 监听并接收控制端建立的 TCP 连接。
-  - 接收控制端下发的 `AcCommand` JSON 指令，实时改变模拟空调状态。
-  - 状态更新时向控制端回传 `AcStatus` JSON 数据，实现双向实时同步。
+手机B在启动服务时，同时运行以下底层通信服务，满足不同场景下的连接需求：
+1. **Wi-Fi 通道 (UDP 8889 + TCP 8888)**：
+   - UDP 广播发现（端口 8889）
+   - TCP 指令控制与状态同步（端口 8888）
+2. **蓝牙通道 (Bluetooth RFCOMM Server)**：
+   - 采用标准蓝牙 RFCOMM 串口协议（SPP UUID: `fa87c0d0-afac-11de-8a39-0800200c9a66`）。
+   - 手机开启蓝牙后，自动在后台监听蓝牙客户端的配对与连接请求。
+   - 无论通过 Wi-Fi 还是蓝牙连接，两端均使用统一的 JSON 协议（`AcCommand` 控制指令与 `AcStatus` 状态反馈），实现无缝的双通道指令同步与状态下发。
 
 ---
 
-## 2. 核心代码模块
+## 2. 核心代码模块更新
 
-- **`com.iot.smarthome.smartacdevice.model.AcModel`**: 定义了空调运行模式 (`AcMode`)、风速 (`AcFanSpeed`)、控制指令 (`AcCommand`) 及状态反馈 (`AcStatus`)。
-- **`com.iot.smarthome.smartacdevice.network.UdpServer`**: 局域网 UDP 广播发现服务。
-- **`com.iot.smarthome.smartacdevice.network.TcpServer`**: TCP 指令接收与状态下发服务端。
-- **`com.iot.smarthome.smartacdevice.viewmodel.DeviceServerViewModel`**: 业务状态管理、环境温湿度仿真及交互日志记录。
-- **`com.iot.smarthome.smartacdevice.ui.AirConditionerDeviceScreen`**: Jetpack Compose 编写的设备端控制台 UI（显示 IP、连接状态、空调状态与实时日志）。
+- **`AndroidManifest.xml`**: 增补了蓝牙相关权限 (`BLUETOOTH`, `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE`, `BLUETOOTH_SCAN`, 位置权限等)。
+- **`com.iot.smarthome.smartacdevice.network.BluetoothServer`**: 新增蓝牙 RFCOMM 服务端，管理蓝牙客户端连接、流读取与状态下发。
+- **`com.iot.smarthome.smartacdevice.viewmodel.DeviceServerViewModel`**: 扩展状态管理，同时初始化并维护 Wi-Fi 和蓝牙两个通道的连接状态，指令下发时双通道广播同步。
+- **`com.iot.smarthome.smartacdevice.ui.AirConditionerDeviceScreen`**: 优化 UI，在网络状态卡片中同时实时展示 **Wi-Fi 连接状态** 与 **蓝牙连接状态**。
 
 ---
 

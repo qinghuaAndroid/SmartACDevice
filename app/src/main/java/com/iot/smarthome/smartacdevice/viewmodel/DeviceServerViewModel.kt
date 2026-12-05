@@ -71,6 +71,15 @@ class DeviceServerViewModel(application: Application) : AndroidViewModel(applica
             start()
         }
 
+        addLog("Wi-Fi 服务已启动；等待蓝牙权限授权后启动蓝牙服务")
+
+        _uiState.update { it.copy(isServerRunning = true) }
+        addLog("设备端服务启动成功 (Wi-Fi UDP:8889/TCP:8888)")
+    }
+
+    /** Starts or restarts only the Bluetooth SPP server after Bluetooth permissions are granted. */
+    fun startBluetoothServer() {
+        bluetoothServer?.stop()
         bluetoothServer = BluetoothServer(
             onLog = { log -> addLog(log) },
             onConnectionChanged = { connected, name ->
@@ -79,15 +88,10 @@ class DeviceServerViewModel(application: Application) : AndroidViewModel(applica
                     bluetoothServer?.sendStatus(_uiState.value.acStatus)
                 }
             },
-            onCommandReceived = { command ->
-                handleCommand(command)
-            }
+            onCommandReceived = ::handleCommand
         ).apply {
             start()
         }
-
-        _uiState.update { it.copy(isServerRunning = true) }
-        addLog("双通道服务启动成功 (Wi-Fi UDP:8889/TCP:8888 & 蓝牙RFCOMM)")
     }
 
     fun stopServer() {

@@ -29,8 +29,9 @@ class BluetoothServer(
     private val isConnected = AtomicBoolean(false)
 
     companion object {
-        val MY_UUID: UUID = UUID.fromString("fa87c0d0-afac-11de-8a39-0800200c9a66")
-        const val SERVICE_NAME = "SmartACDeviceBT"
+        // Must match the controller's standard Serial Port Profile UUID.
+        val MY_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        const val SERVICE_NAME = "SmartACDevice"
     }
 
     @SuppressLint("MissingPermission")
